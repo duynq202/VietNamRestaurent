@@ -1,0 +1,271 @@
+// Vietnamese Pixel Restaurant P2 data model (SRS v1.0 section 7 + Admin Panel).
+// Table names follow the SRS (snake_case); column names stay camelCase.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AccountKind {
+  GUEST
+  REGISTERED
+}
+
+enum AccountStatus {
+  ACTIVE
+  BANNED
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  ECONOMY_ADMIN
+  SUPPORT
+  AUDITOR
+}
+
+enum AdminStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum ConfigStatus {
+  DRAFT
+  IN_REVIEW
+  PUBLISHED
+  ARCHIVED
+  REJECTED
+}
+
+enum AdjustmentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Account {
+  id            String        @id @default(uuid())
+  kind          AccountKind   @default(GUEST)
+  status        AccountStatus @default(ACTIVE)
+  email         String?       @unique
+  passwordHash  String?
+  banReason     String?
+  createdAt     DateTime      @default(now())
+  lastSeenAt    DateTime?
+  profile       PlayerProfile?
+  refreshTokens RefreshToken[]
+
+  @@map("accounts")
+}
+
+model PlayerProfile {
+  id          String   @id @default(uuid())
+  accountId   String   @unique
+  displayName String
+  createdAt   DateTime @default(now())
+  account     Account  @relation(fields: [accountId], references: [id])
+  restaurant  Restaurant?
+  balances    CurrencyBalance[]
+  ledger      WalletLedger[]
+
+  @@map("player_profiles")
+}
+
+model Restaurant {
+  id            String   @id @default(uuid())
+  ownerPlayerId String   @unique
+  name          String
+  level         Int      @default(1)
+  size          Int      @default(10)
+  doors         Int      @default(1)
+  version       Int      @default(0)
+  createdAt     DateTime @default(now())
+  owner         PlayerProfile @relation(fields: [ownerPlayerId], references: [id])
+  progress      RestaurantProgress?
+  upgrades      UpgradeState[]
+  furniture     FurnitureInstance[]
+
+  @@map("restaurants")
+}
+
+model RestaurantProgress {
+  restaurantId    String   @id
+  state           String   @default("RUNNING")
+  xpPoints        Int      @default(0)
+  rating          Float    @default(3.0)
+  lastSimulatedAt DateTime @default(now())
+  configVersionId String?
+  restaurant      Restaurant @relation(fields: [restaurantId], references: [id])
+
+  @@map("restaurant_progress")
+}
+
+model UpgradeState {
+  restaurantId String
+  upgradeId    String
+  level        Int    @default(1)
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id])
+
+  @@id([restaurantId, upgradeId])
+  @@map("upgrade_states")
+}
+
+model CurrencyBalance {
+  playerId String
+  currency String
+  balance  BigInt @default(0)
+  version  Int    @default(0)
+  player   PlayerProfile @relation(fields: [playerId], references: [id])
+
+  @@id([playerId, currency])
+  @@map("currency_balances")
+}
+
+model WalletLedger {
+  id           String   @id @default(uuid())
+  playerId     String
+  currency     String
+  delta        BigInt
+  balanceAfter BigInt
+  reason       String
+  sourceRef    String?
+  actorAdminId String?
+  createdAt    DateTime @default(now())
+  player       PlayerProfile @relation(fields: [playerId], references: [id])
+
+  @@unique([reason, sourceRef])
+  @@index([playerId, createdAt])
+  @@map("wallet_ledger")
+}
+
+model FurnitureInstance {
+  id           String    @id @default(uuid())
+  restaurantId String
+  modelId      String
+  pricePaid    Int
+  state        String    @default("STORED")
+  x            Int?
+  y            Int?
+  rotation     Int?
+  createdAt    DateTime  @default(now())
+  soldAt       DateTime?
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id])
+
+  @@index([restaurantId, state])
+  @@map("furniture_instances")
+}
+
+model IdempotencyRecord {
+  id           String   @id @default(uuid())
+  playerId     String
+  requestKey   String
+  endpoint     String
+  responseJson Json
+  createdAt    DateTime @default(now())
+
+  @@unique([playerId, requestKey])
+  @@map("idempotency_records")
+}
+
+model RefreshToken {
+  id         String    @id @default(uuid())
+  accountId  String
+  familyId   String
+  secretHash String
+  parentId   String?
+  rotatedAt  DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime  @default(now())
+  account    Account   @relation(fields: [accountId], references: [id])
+
+  @@index([accountId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+model AdminUser {
+  id           String      @id @default(uuid())
+  email        String      @unique
+  displayName  String
+  passwordHash String
+  role         AdminRole
+  status       AdminStatus @default(ACTIVE)
+  tokenVersion Int         @default(0)
+  createdAt    DateTime    @default(now())
+  lastLoginAt  DateTime?
+
+  @@map("admin_users")
+}
+
+model AuditEvent {
+  id         String   @id @default(uuid())
+  actorType  String
+  actorId    String?
+  actorEmail String?
+  action     String
+  targetType String?
+  targetId   String?
+  metadata   Json?
+  requestId  String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorId])
+  @@index([action])
+  @@map("audit_events")
+}
+
+model BalanceConfigVersion {
+  id                String       @id @default(uuid())
+  version           Int          @unique
+  label             String
+  status            ConfigStatus @default(DRAFT)
+  payload           Json
+  notes             String?
+  baseVersionId     String?
+  createdByAdminId  String
+  submittedAt       DateTime?
+  reviewedByAdminId String?
+  reviewedAt        DateTime?
+  reviewNote        String?
+  publishedAt       DateTime?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @default(now())
+
+  @@index([status])
+  @@map("balance_config_versions")
+}
+
+model AdjustmentRequest {
+  id                 String           @id @default(uuid())
+  playerId           String
+  currency           String
+  delta              BigInt
+  reason             String
+  status             AdjustmentStatus @default(PENDING)
+  requestedByAdminId String
+  decidedByAdminId   String?
+  decidedAt          DateTime?
+  decisionNote       String?
+  ledgerId           String?
+  createdAt          DateTime         @default(now())
+
+  @@index([status])
+  @@index([playerId])
+  @@map("adjustment_requests")
+}
+
+model FeatureFlag {
+  key              String   @id
+  enabled          Boolean  @default(false)
+  description      String?
+  updatedByAdminId String?
+  updatedAt        DateTime @default(now())
+
+  @@map("feature_flags")
+}

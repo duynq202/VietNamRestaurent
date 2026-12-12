@@ -1,0 +1,12 @@
+# Local PostgreSQL for development. (Not exercised in the authoring sandbox, which has no Docker: tests use PGlite.)
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: vpr
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+volumes:
+  pgdata:

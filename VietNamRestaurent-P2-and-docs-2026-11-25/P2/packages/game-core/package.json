@@ -1,0 +1,12 @@
+{
+  "name": "@vpr/game-core",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/src/index.js",
+  "types": "dist/src/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test dist/test/*.test.js"
+  },
+  "devDependencies": { "typescript": "^5.8.3", "@types/node": "^22.0.0" }
+}
